@@ -5,17 +5,25 @@ on:
             - master
         types:
             - closed
-        
+
+# Sem permissao por padrao; cada job pede so o que precisa.
+permissions: {}
+
 jobs:
     version:
-        if: github.event.pull_request.merged == true
+        # So PR mergeado na master. Nunca roda codigo do head do PR (fork).
+        if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'master'
         runs-on: ubuntu-latest
+        permissions:
+          contents: write # commit da versao, tag e release
         outputs:
           NEW_TAG: ${{ steps.version.outputs.version }}
         steps:
           - name: Checkout
-            uses: actions/checkout@v2
+            uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0
             with:
+              # Branch da base (master, ja com o merge), nunca o head do PR.
+              ref: ${{ github.event.pull_request.base.ref }}
               fetch-depth: 0
 
           - name: config user
@@ -24,14 +32,14 @@ jobs:
                 git config user.name "Squad DevOps"
 
           - name: Version
-            uses: paulhatch/semantic-version@v5.3.0
+            uses: paulhatch/semantic-version@8d3552d38408b608e90e76237a2a5ac9fe524d04 # v5.3.0
             id: version
             with:
               tag_prefix: "v"
               major_pattern: "(MAJOR)"
               minor_pattern: "(MINOR)"
 
-          - uses: jossef/action-set-json-field@v2.1
+          - uses: jossef/action-set-json-field@7ea163261afe43847c06afab44419845339a6be2 # v2.1
             with:
                 file: package.json
                 field: version
@@ -51,7 +59,7 @@ jobs:
 
           - name: Create Release
             id: create_release
-            uses: actions/create-release@v1
+            uses: actions/create-release@0cb9c9b65d5d1901c1f53e5e66eaf4afd303e70e # v1.1.4
             env:
               GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               NEW_TAG: v${{ steps.version.outputs.version }}
@@ -62,13 +70,18 @@ jobs:
                 release create from actions
     build:
       needs: version
+      # NPM_TOKEN so existe neste job, so apos merge na master.
+      if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'master'
       runs-on: ubuntu-latest
+      permissions:
+        contents: read
       steps:
-        - uses: actions/checkout@v2
+        - uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2.8.0
           with:
             ref: v${{ needs.version.outputs.NEW_TAG }}
+            persist-credentials: false
         - run: jq '.version' package.json
-        - uses: actions/setup-node@v3
+        - uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3.9.1
           with:
             node-version: '20.x'
             registry-url: 'https://registry.npmjs.org'
