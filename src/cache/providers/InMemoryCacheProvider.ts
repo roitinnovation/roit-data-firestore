@@ -21,13 +21,13 @@ export class InMemoryCacheProvider implements CacheProvider {
         return Promise.resolve(result)
     }
 
-    getKeys(query: string): Promise<string[]> {
-        try {
-            return Promise.resolve(this.cache.keys().filter(key => key.includes(query)))
-        } catch (error) {
-            console.log(`[DEBUG] Memory Caching > Error when getting KEYS with query: ${query}, error: ${error}`)
-        }
-        return Promise.resolve([])
+    getNamespace(repositoryKey: string): Promise<string | null> {
+        return Promise.resolve(repositoryKey)
+    }
+
+    revokeNamespace(repositoryKey: string): Promise<void> {
+        this.cache.del(this.cache.keys().filter(key => key.includes(repositoryKey)))
+        return Promise.resolve()
     }
 
     saveCacheResult(key: string, valueToCache: any, ttl: number): Promise<void> {

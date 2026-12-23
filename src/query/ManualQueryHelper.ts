@@ -51,7 +51,7 @@ export class ManualQueryHelper {
             try {
                 // The ArchiveService now manages the cache internally based on the configuration
                 const archivedData = await archiveService.getArchivedDocument(collectionName, doc);
-                const markerKey = ArchiveService.markerKey()
+                const markerKey = archiveService.markerKey()
                 if (archivedData && markerKey) {
                     // Merges the stub data with the archived data
                     // Preserve the marker from stub to prevent archivedData from overwriting it
@@ -80,7 +80,8 @@ export class ManualQueryHelper {
         return await (global as any).instances.startTracer('firestore.query', async (span: any) => {
             try {
                 const cacheResolver: CacheResolver = (global as any).instances.cacheResolver
-                const result = await cacheResolver.getCacheResult(className, 'any', JSON.stringify({ ...config, options }))
+                const cacheNamespace = await cacheResolver.getNamespace(className)
+                const result = await cacheResolver.getCacheResult(cacheNamespace, 'any', JSON.stringify({ ...config, options }))
 
                 if (result) {
                     return result
@@ -184,7 +185,7 @@ export class ManualQueryHelper {
                         // PROCESSAR DOCUMENTOS ARQUIVADOS
                         const processedData = await this.processArchivedDocuments(data, repositoryOptions.collection);
 
-                        await cacheResolver.cacheResult(className, 'any', { data: processedData, count }, JSON.stringify({ ...config, options }))
+                        await cacheResolver.cacheResult(className, cacheNamespace, 'any', { data: processedData, count }, JSON.stringify({ ...config, options }))
 
                         const firestoreReadAuditResolver: FirestoreReadAuditResolver = (global as any).instances.firestoreReadAuditResolver
 

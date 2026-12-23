@@ -7,7 +7,8 @@ findById(id) {
                 const db = global.instances.globalDbFile.FirestoreInstance.getInstance();
                 const cacheResolver = global.instances.cacheResolver;
                 const archiveService = yield global.instances.archiveService;
-                const result = yield cacheResolver.getCacheResult(repositoryClassName, methodSignature, id);
+                const cacheNamespace = yield cacheResolver.getNamespace(repositoryClassName);
+                const result = yield cacheResolver.getCacheResult(cacheNamespace, methodSignature, id);
                 if (result) {
                     return result;
                 }
@@ -38,7 +39,7 @@ findById(id) {
                     }
                 }
                 
-                yield cacheResolver.cacheResult(repositoryClassName, methodSignature, item, id);
+                yield cacheResolver.cacheResult(repositoryClassName, cacheNamespace, methodSignature, item, id);
                 const firestoreReadAuditResolver = global.instances.firestoreReadAuditResolver;
                 yield firestoreReadAuditResolver.persistFirestoreRead({
                     collection: '<COLLECTION_REPLACE>',

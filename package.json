@@ -1,6 +1,6 @@
 {
   "name": "@roit/roit-data-firestore",
-  "version": "1.2.47",
+  "version": "1.2.51",
   "main": "dist/index.js",
   "types": "dist/index.d.js",
   "scripts": {
@@ -27,7 +27,6 @@
   },
   "dependencies": {
     "@google-cloud/firestore": "7.11.6",
-    "@google-cloud/storage": "^7.7.0",
     "@roit/roit-date": "1.10.5",
     "class-validator": "0.14.1",
     "class-validator-jsonschema": "5.1.0",
