@@ -20,7 +20,8 @@ async function(<params_replace>) {
                     return [];
                 }
                 
-                const result = await cacheResolver.getCacheResult(repositoryClassName, methodSignature, <params_replace>);
+                const cacheNamespace = await cacheResolver.getNamespace(repositoryClassName);
+                const result = await cacheResolver.getCacheResult(cacheNamespace, methodSignature, <params_replace>);
                 
                 if (result) {
                     return result;
@@ -65,7 +66,7 @@ async function(<params_replace>) {
                     }
                 }
 
-                await cacheResolver.cacheResult(repositoryClassName, methodSignature, items, <params_replace>);
+                await cacheResolver.cacheResult(repositoryClassName, cacheNamespace, methodSignature, items, <params_replace>);
 
                 await firestoreReadAuditResolver.persistFirestoreRead({
                     collection: '<collection_name_replace>',

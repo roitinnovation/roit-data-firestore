@@ -80,18 +80,18 @@ export class RedisCacheProvider implements CacheProvider {
     /**
      * The version is a uuid (not a counter): if the key is removed externally, an old version is never reused.
      */
-    async getNamespace(repositoryKey: string, createIfMissing: boolean): Promise<string | null> {
+    async getNamespace(repositoryKey: string): Promise<string | null> {
         try {
             if (this.isRedisReady) {
                 const versionKey = this.buildVersionKey(repositoryKey)
                 let version = await promiseTimeout(this.client.get(versionKey), REDIS_TIMEOUT)
 
-                if (!version && createIfMissing) {
+                if (!version) {
                     version = uuid()
                     await promiseTimeout(this.client.set(versionKey, version), REDIS_TIMEOUT)
                 }
 
-                return version ? `${repositoryKey}:${version}` : null
+                return `${repositoryKey}:${version}`
             }
         } catch (error) {
             this.handleTimeoutError(error)

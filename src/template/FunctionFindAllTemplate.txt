@@ -7,7 +7,8 @@ findAll(paging) {
                 const db = global.instances.globalDbFile.FirestoreInstance.getInstance();
                 const cacheResolver = global.instances.cacheResolver;
                 const archiveService = yield global.instances.archiveService;
-                const result = yield cacheResolver.getCacheResult(repositoryClassName, methodSignature, 'Any');
+                const cacheNamespace = yield cacheResolver.getNamespace(repositoryClassName);
+                const result = yield cacheResolver.getCacheResult(cacheNamespace, methodSignature, 'Any');
                 if (result) {
                     return result;
                 }
@@ -58,7 +59,7 @@ findAll(paging) {
                     }
                 }
                 
-                yield cacheResolver.cacheResult(repositoryClassName, methodSignature, items, 'Any');
+                yield cacheResolver.cacheResult(repositoryClassName, cacheNamespace, methodSignature, items, 'Any');
                 const firestoreReadAuditResolver = global.instances.firestoreReadAuditResolver;
                 yield firestoreReadAuditResolver.persistFirestoreRead({
                     collection: '<COLLECTION_REPLACE>',

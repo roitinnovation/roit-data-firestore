@@ -41,12 +41,19 @@ export class CacheResolver {
         return `${currentEnv}:${repositoryClassName}`
     }
 
-    async getCacheResult(repositoryClassName: string, methodSignature: string, ...paramValue: any[]): Promise<any | null | any[]> {
+    /**
+     * Must be called before reading the database and passed to cacheResult: if the cache is revoked
+     * during the read, the old value is stored in the old namespace, which is never read again.
+     */
+    async getNamespace(repositoryClassName: string): Promise<string | null> {
         if (!this.repositorys.get(repositoryClassName)) {
             return null
         }
 
-        const namespace = await this.cacheProvider.getNamespace(this.buildRepositoryKey(repositoryClassName), false)
+        return this.cacheProvider.getNamespace(this.buildRepositoryKey(repositoryClassName))
+    }
+
+    async getCacheResult(namespace: string | null, methodSignature: string, ...paramValue: any[]): Promise<any | null | any[]> {
         if (!namespace) {
             return null
         }
@@ -71,20 +78,15 @@ export class CacheResolver {
         await this.revokeArchiveCacheForRepository(repositoryClassName)
     }
 
-    async cacheResult(repositoryClassName: string, methodSignature: string, valueToCache: any, ...paramValue: any[]): Promise<boolean> {
+    async cacheResult(repositoryClassName: string, namespace: string | null, methodSignature: string, valueToCache: any, ...paramValue: any[]): Promise<boolean> {
         const option: CacheableOptions | undefined = this.repositorys.get(repositoryClassName)
 
-        if (option) {
+        if (option && namespace) {
             const excludesMethod = Array.isArray(option?.excludesMethods) && option?.excludesMethods?.find(me => me == methodSignature)
             const notIncludeOnlyMethod = Array.isArray(option?.includeOnlyMethods) && option?.includeOnlyMethods?.length > 0 && option?.includeOnlyMethods?.find(me => me == methodSignature) == undefined
             const notContainResult = option?.cacheOnlyContainResults ? ((Array.isArray(valueToCache) && valueToCache.length == 0) || !valueToCache) : false
 
             if (excludesMethod || notIncludeOnlyMethod || notContainResult) {
-                return false
-            }
-
-            const namespace = await this.cacheProvider.getNamespace(this.buildRepositoryKey(repositoryClassName), true)
-            if (!namespace) {
                 return false
             }
 
