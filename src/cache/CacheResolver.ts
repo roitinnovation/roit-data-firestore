@@ -33,8 +33,8 @@ export class CacheResolver {
         this.repositorys.set(repository, options)
     }
 
-    private buildKey(repositoryClassName: string, methodSignature: string, ...paramValue: any[]) {
-        return `${currentEnv}:${repositoryClassName}:${methodSignature}:${paramValue.join(',')}`
+    private buildKey(namespace: string, methodSignature: string, ...paramValue: any[]) {
+        return `${namespace}:${methodSignature}:${paramValue.join(',')}`
     }
 
     public buildRepositoryKey(repositoryClassName: string) {
@@ -46,7 +46,12 @@ export class CacheResolver {
             return null
         }
 
-        const key = this.buildKey(repositoryClassName, methodSignature, paramValue)
+        const namespace = await this.cacheProvider.getNamespace(this.buildRepositoryKey(repositoryClassName), false)
+        if (!namespace) {
+            return null
+        }
+
+        const key = this.buildKey(namespace, methodSignature, paramValue)
         return this.cacheProvider.getCacheResult(key)
     }
 
@@ -57,16 +62,10 @@ export class CacheResolver {
             return
         }
 
-        const keys = await this.cacheProvider.getKeys(`${key}`)
-        if (keys && Array.isArray(keys)) {
-            for (const key of keys) {
-                if (isDebug) {
-                    console.debug('[DEBUG] Caching >', `Removing key: ${key}`)
-                }
-                await this.cacheProvider.delete(key)
-            }
+        if (isDebug) {
+            console.debug('[DEBUG] Caching >', `Revoking: ${key}`)
         }
-        await this.cacheProvider.delete(key)
+        await this.cacheProvider.revokeNamespace(key)
 
         // REVOGAR CACHE DO ARCHIVE PARA A MESMA COLLECTION
         await this.revokeArchiveCacheForRepository(repositoryClassName)
@@ -76,7 +75,6 @@ export class CacheResolver {
         const option: CacheableOptions | undefined = this.repositorys.get(repositoryClassName)
 
         if (option) {
-            const key = this.buildKey(repositoryClassName, methodSignature, paramValue)
             const excludesMethod = Array.isArray(option?.excludesMethods) && option?.excludesMethods?.find(me => me == methodSignature)
             const notIncludeOnlyMethod = Array.isArray(option?.includeOnlyMethods) && option?.includeOnlyMethods?.length > 0 && option?.includeOnlyMethods?.find(me => me == methodSignature) == undefined
             const notContainResult = option?.cacheOnlyContainResults ? ((Array.isArray(valueToCache) && valueToCache.length == 0) || !valueToCache) : false
@@ -85,6 +83,12 @@ export class CacheResolver {
                 return false
             }
 
+            const namespace = await this.cacheProvider.getNamespace(this.buildRepositoryKey(repositoryClassName), true)
+            if (!namespace) {
+                return false
+            }
+
+            const key = this.buildKey(namespace, methodSignature, paramValue)
             await this.cacheProvider.saveCacheResult(key, valueToCache, option.cacheExpiresInSeconds)
 
             return true
@@ -93,40 +97,15 @@ export class CacheResolver {
         return false
     }
 
-    async revokeArchiveCache(collectionName?: string, docId?: string): Promise<void> {
+    // Revoga todo o namespace do archive: apagar por collection/doc exigiria varrer as chaves
+    async revokeArchiveCache(_collectionName?: string, _docId?: string): Promise<void> {
         const repositoryKey = this.buildRepositoryKey('ArchiveService')
         
         if (!this.repositorys.get('ArchiveService')) {
             return
         }
     
-        const keys = await this.cacheProvider.getKeys(`${repositoryKey}`)
-        if (!keys || !Array.isArray(keys)) {
-            return
-        }
-    
-        for (const key of keys) {
-            let shouldDelete = false
-            
-            if (collectionName && docId) {
-                // Limpar cache de documento específico
-                const cacheKey = `archived_${collectionName}_${docId}`
-                shouldDelete = key.includes(`getArchivedDocument:${cacheKey}`)
-            } else if (collectionName) {
-                // Limpar cache de collection específica
-                shouldDelete = key.includes(`getArchivedDocument:archived_${collectionName}`)
-            } else {
-                // Limpar todo o cache de arquivamento
-                shouldDelete = key.includes('getArchivedDocument')
-            }
-    
-            if (shouldDelete) {
-                if (isDebug) {
-                    console.debug('[DEBUG] Archive Cache >', `Removing key: ${key}`)
-                }
-                await this.cacheProvider.delete(key)
-            }
-        }
+        await this.cacheProvider.revokeNamespace(repositoryKey)
     }
 
     private async revokeArchiveCacheForRepository(repositoryClassName: string): Promise<void> {
@@ -141,19 +120,6 @@ export class CacheResolver {
             return
         }
     
-        const collectionName = repositoryOptions.collection
-        
-        // Revogar cache do archive para essa collection
-        const archiveKeys = await this.cacheProvider.getKeys(`${currentEnv}:ArchiveService`)
-        if (archiveKeys && Array.isArray(archiveKeys)) {
-            for (const key of archiveKeys) {
-                if (key.includes(`getArchivedDocument:archived_${collectionName}`)) { 
-                    if (isDebug) {
-                        console.debug('[DEBUG] Archive Cache >', `Removing archive key: ${key}`)
-                    }
-                    await this.cacheProvider.delete(key)
-                }
-            }
-        }
+        await this.revokeArchiveCache()
     }
 }

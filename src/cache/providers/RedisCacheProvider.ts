@@ -2,11 +2,15 @@ import { CacheProvider } from "./CacheProvider";
 import { PlatformTools } from "../../platform/PlatformTools";
 import { timeout as promiseTimeout } from "promise-timeout";
 import { isDebug } from "../../util/IsDebug";
+import { v4 as uuid } from "uuid";
 
 const REDIS_TIMEOUT =
     process.env.FIRESTORE_CACHE_TIMEOUT as unknown as number || 2000
 const REDIS_RECONNECT: number =
     process.env.FIRESTORE_CACHE_RECONNECTINSECONDSAFTERTIMEOUT as unknown as number || 30
+const DEFAULT_TTL_IN_SECONDS = 24 * 60 * 60
+const LARGE_VALUE_BYTES = 5 * 1024 * 1024
+const LARGE_VALUE_TTL_IN_SECONDS = 5 * 60
 
 export class RedisCacheProvider implements CacheProvider {
 
@@ -69,18 +73,44 @@ export class RedisCacheProvider implements CacheProvider {
         }
     }
 
-    getKeys(query: string): Promise<string[]> {
+    private buildVersionKey(repositoryKey: string) {
+        return `${repositoryKey}:__version`
+    }
+
+    /**
+     * The version is a uuid (not a counter): if the key is removed externally, an old version is never reused.
+     */
+    async getNamespace(repositoryKey: string, createIfMissing: boolean): Promise<string | null> {
         try {
             if (this.isRedisReady) {
-                return promiseTimeout(this.client.KEYS(`*${query}*`), REDIS_TIMEOUT)
+                const versionKey = this.buildVersionKey(repositoryKey)
+                let version = await promiseTimeout(this.client.get(versionKey), REDIS_TIMEOUT)
+
+                if (!version && createIfMissing) {
+                    version = uuid()
+                    await promiseTimeout(this.client.set(versionKey, version), REDIS_TIMEOUT)
+                }
+
+                return version ? `${repositoryKey}:${version}` : null
             }
         } catch (error) {
             this.handleTimeoutError(error)
-            console.log(`[DEBUG] Redis Caching > Error when getting KEYS with query: ${query}, error: ${error}`)
+            console.log(`[DEBUG] Redis Caching > Error when getting cache version: ${repositoryKey}, error: ${error}`)
         }
-        return Promise.resolve([])
+        return null
     }
-    
+
+    async revokeNamespace(repositoryKey: string): Promise<void> {
+        try {
+            if (this.isRedisReady) {
+                await promiseTimeout(this.client.set(this.buildVersionKey(repositoryKey), uuid()), REDIS_TIMEOUT)
+            }
+        } catch (error) {
+            this.handleTimeoutError(error)
+            console.log(`[DEBUG] Redis Caching > Error when revoking cache: ${repositoryKey}, error: ${error}`)
+        }
+    }
+
     async getCacheResult(key: string): Promise<any | null> {
         try {
             if (this.isRedisReady) {
@@ -110,15 +140,23 @@ export class RedisCacheProvider implements CacheProvider {
     async saveCacheResult(key: string, valueToCache: any, ttl: number | undefined): Promise<void> {
         if (this.isRedisReady) {
             try {
-                await promiseTimeout(this.client.set(key, JSON.stringify(valueToCache), {
-                    EX: ttl || 0
+                const value = JSON.stringify(valueToCache)
+                let expiresInSeconds = ttl || DEFAULT_TTL_IN_SECONDS
+
+                // Old versions stay in Redis until they expire: large values must expire quickly
+                if (Buffer.byteLength(value) > LARGE_VALUE_BYTES) {
+                    expiresInSeconds = Math.min(expiresInSeconds, LARGE_VALUE_TTL_IN_SECONDS)
+                }
+
+                await promiseTimeout(this.client.set(key, value, {
+                    EX: expiresInSeconds
                 }), REDIS_TIMEOUT)     
                 if (isDebug) {
                     console.debug('[DEBUG] Redis Caching >', `Storage cache from key: ${key}`)
                 }
             } catch (error) {
                 this.handleTimeoutError(error)                
-                console.log(`[DEBUG] Redis Caching > Error when saving cache. Key: ${key}, value: ${valueToCache}, error: ${error}`)
+                console.log(`[DEBUG] Redis Caching > Error when saving cache. Key: ${key}, error: ${error}`)
             }            
         }
     }
