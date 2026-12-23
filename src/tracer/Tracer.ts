@@ -16,6 +16,8 @@ export const startTracer = async <T>(
   if (!tracerAgent) {
     return operation({ 
         setAttributes: () => {}, 
+        setStatus: () => {},
+        recordException: () => {},
         end: () => {} 
     })
   }

@@ -1,6 +1,6 @@
 async function(<params_replace>) {
-    return __awaiter(this, void 0, void 0, function* () {
-        return yield global.instances.startTracer('firestore.query', async (span) => {
+    return (async () => {
+        return await global.instances.startTracer('firestore.query', async (span) => {
             try {
                 if (<params_validator_replace>) {
                     throw new Error('All parameters required, ref..: <params_replace>');
@@ -97,5 +97,5 @@ async function(<params_replace>) {
                 throw error;
             }
         });
-    });
+    })();
 }
